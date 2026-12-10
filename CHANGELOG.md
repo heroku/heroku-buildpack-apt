@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Retry updating the APT package index and downloading packages if they fail, to improve resilience against transient mirror issues. Failing to update the package index from any repository is now an error rather than a warning, so builds no longer continue with outdated or missing package lists. ([#162](https://github.com/heroku/heroku-buildpack-apt/pull/162))
+- Retry downloading packages from URLs in the `Aptfile` if they fail, and time out stalled connections and downloads. ([#163](https://github.com/heroku/heroku-buildpack-apt/pull/163))
 
 ## 2025-03-11
 
