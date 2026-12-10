@@ -125,7 +125,7 @@ while IFS= read -r PACKAGE; do
     PACKAGE_FILE=$APT_CACHE_DIR/archives/$PACKAGE_NAME.deb
 
     topic "Fetching $PACKAGE"
-    curl --silent --show-error --fail -L -z "$PACKAGE_FILE" -o "$PACKAGE_FILE" "$PACKAGE" 2>&1 | indent
+    curl --no-progress-meter --fail --retry 5 --retry-connrefused --connect-timeout 5 --max-time 60 -L -z "$PACKAGE_FILE" -o "$PACKAGE_FILE" "$PACKAGE" 2>&1 | indent
   else
     topic "Fetching .debs for $PACKAGE"
     # while this is not documented behavior, the Aptfile format technically
