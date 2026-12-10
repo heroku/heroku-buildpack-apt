@@ -38,6 +38,16 @@ testCompilePackageNames() {
   assertExportNotContains "declare -x GIT_EXEC_PATH=\"$build_dir/.apt/usr/lib/git-core\"" "$bp_dir"
 }
 
+testCompileRetriesFailedFetch() {
+  compile "missing-package"
+  assertCaptured "Command failed (attempt 1/5), retrying in 5 seconds..."
+  assertCaptured "Command failed (attempt 2/5), retrying in 10 seconds..."
+  assertCaptured "Command failed (attempt 3/5), retrying in 15 seconds..."
+  assertCaptured "Command failed (attempt 4/5), retrying in 20 seconds..."
+  assertNotCaptured "Command failed (attempt 5/5)"
+  assertCapturedError "Unable to locate package this-package-does-not-exist-heroku"
+}
+
 testCacheInvalidation() {
   bp_dir=$(mktmpdir)
   build_dir=$(mktmpdir)

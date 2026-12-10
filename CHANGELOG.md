@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Retry updating the APT package index and downloading packages if they fail, to improve resilience against transient mirror issues. ([#162](https://github.com/heroku/heroku-buildpack-apt/pull/162))
+
 ## 2025-03-11
 
 - Configures `GIT_EXEC_PATH` if `git` is installed. ([#143](https://github.com/heroku/heroku-buildpack-apt/pull/143))

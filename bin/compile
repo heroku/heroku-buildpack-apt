@@ -29,6 +29,22 @@ function indent() {
   esac
 }
 
+# APT's own retries (Acquire::Retries) don't cover permanent errors such as a 404 and reuse the
+# same connection, so a single stale mirror IP behind a round-robin hostname can fail the build.
+# Re-running the command starts a new process that re-resolves DNS and will likely use another IP.
+function retry() {
+  local max_attempts=5
+  local attempt=1
+  until "$@"; do
+    if (( attempt >= max_attempts )); then
+      return 1
+    fi
+    echo "Command failed (attempt ${attempt}/${max_attempts}), retrying in $((attempt * 5)) seconds..."
+    sleep $((attempt * 5))
+    attempt=$((attempt + 1))
+  done
+}
+
 if ! grep --invert-match -e "^\s*#" -e "^\s*$" -e "^:repo:" -q "${BUILD_DIR}/Aptfile"; then
   echo "
 !       You have no packages listed in your Aptfile. If you don't need custom APT packages,
@@ -95,7 +111,7 @@ APT_OPTIONS=("-o" "debug::nolocking=true" "-o" "dir::cache=$APT_CACHE_DIR" "-o" 
 APT_OPTIONS+=("-o" "dir::etc::sourcelist=$APT_SOURCES" "-o" "dir::etc::sourceparts=$APT_SOURCEPARTS_DIR")
 
 topic "Updating APT package index"
-apt-get "${APT_OPTIONS[@]}" update 2>&1 | indent
+retry apt-get "${APT_OPTIONS[@]}" update 2>&1 | indent
 
 while IFS= read -r PACKAGE; do
   if [[ $PACKAGE == *deb ]]; then
@@ -111,7 +127,7 @@ while IFS= read -r PACKAGE; do
     # on a single line due to how the download command was implemented so we
     # should respect that behavior since users are doing this
     IFS=$' \t' read -ra PACKAGE_NAMES <<< "$PACKAGE"
-    apt-get "${APT_OPTIONS[@]}" -y "${APT_FORCE_YES[@]}" -d install --reinstall "${PACKAGE_NAMES[@]}" | indent
+    retry apt-get "${APT_OPTIONS[@]}" -y "${APT_FORCE_YES[@]}" -d install --reinstall "${PACKAGE_NAMES[@]}" | indent
   fi
 done < <(grep --invert-match -e "^\s*#" -e "^\s*$" -e "^:repo:" "${BUILD_DIR}/Aptfile")
 
