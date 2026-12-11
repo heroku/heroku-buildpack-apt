@@ -35,9 +35,12 @@ function indent() {
 function retry() {
   local max_attempts=5
   local attempt=1
-  until "$@"; do
+  local status
+  while true; do
+    "$@" && return 0
+    status=$?
     if (( attempt >= max_attempts )); then
-      return 1
+      return "$status"
     fi
     echo "Command failed (attempt ${attempt}/${max_attempts}), retrying in $((attempt * 5)) seconds..."
     sleep $((attempt * 5))
@@ -111,7 +114,10 @@ APT_OPTIONS=("-o" "debug::nolocking=true" "-o" "dir::cache=$APT_CACHE_DIR" "-o" 
 APT_OPTIONS+=("-o" "dir::etc::sourcelist=$APT_SOURCES" "-o" "dir::etc::sourceparts=$APT_SOURCEPARTS_DIR")
 
 topic "Updating APT package index"
-retry apt-get "${APT_OPTIONS[@]}" update 2>&1 | indent
+# By default, failing to fetch an index for transient reasons (e.g. connection refused, DNS, 5xx) is only a
+# warning and APT carries on with old or missing lists, which could silently install outdated packages from
+# the cache. `--error-on=any` makes this an error so it's retried and fails the build if it never succeeds.
+retry apt-get "${APT_OPTIONS[@]}" --error-on=any update 2>&1 | indent
 
 while IFS= read -r PACKAGE; do
   if [[ $PACKAGE == *deb ]]; then
@@ -127,6 +133,10 @@ while IFS= read -r PACKAGE; do
     # on a single line due to how the download command was implemented so we
     # should respect that behavior since users are doing this
     IFS=$' \t' read -ra PACKAGE_NAMES <<< "$PACKAGE"
+    # APT exits with the same status for every failure, so first resolve the packages without downloading
+    # anything. Errors that a retry can't fix (unknown packages, unmet dependencies, etc.) fail here once,
+    # leaving only download failures to be retried below.
+    apt-get "${APT_OPTIONS[@]}" -s -y "${APT_FORCE_YES[@]}" -d install --reinstall "${PACKAGE_NAMES[@]}" >/dev/null
     retry apt-get "${APT_OPTIONS[@]}" -y "${APT_FORCE_YES[@]}" -d install --reinstall "${PACKAGE_NAMES[@]}" | indent
   fi
 done < <(grep --invert-match -e "^\s*#" -e "^\s*$" -e "^:repo:" "${BUILD_DIR}/Aptfile")
