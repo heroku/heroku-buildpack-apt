@@ -111,6 +111,7 @@ testCompileCustomPackageUrl() {
   compile "custom-package-url-$STACK"
   assertCaptured "Updating APT package index"
   assertCaptured "Fetching ${download_urls[$STACK]}"
+  assertNotCaptured "Warning:"
   assertCaptured "Installing wkhtmltox"
   assertCaptured "Writing profile script"
   assertCaptured "Rewrite package-config files"

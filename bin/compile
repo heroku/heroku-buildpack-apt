@@ -124,8 +124,16 @@ while IFS= read -r PACKAGE; do
     PACKAGE_NAME=$(basename "$PACKAGE" .deb)
     PACKAGE_FILE=$APT_CACHE_DIR/archives/$PACKAGE_NAME.deb
 
+    # Only send a time condition if the package was cached, since curl warns when the file is missing.
+    TIME_CONDITION=()
+    if [[ -f "$PACKAGE_FILE" ]]; then
+      TIME_CONDITION=("-z" "$PACKAGE_FILE")
+    fi
+
     topic "Fetching $PACKAGE"
-    curl --no-progress-meter --fail --retry 5 --retry-connrefused --connect-timeout 5 --max-time 60 -L -z "$PACKAGE_FILE" -o "$PACKAGE_FILE" "$PACKAGE" 2>&1 | indent
+    # The package size and host are user-controlled, so abort stalled transfers based on speed rather than
+    # a short total time limit, with a generous `--max-time` as a backstop.
+    curl --no-progress-meter --fail --retry 5 --retry-connrefused --connect-timeout 5 --speed-limit 102400 --speed-time 30 --max-time 600 -L "${TIME_CONDITION[@]}" -o "$PACKAGE_FILE" "$PACKAGE" 2>&1 | indent
   else
     topic "Fetching .debs for $PACKAGE"
     # while this is not documented behavior, the Aptfile format technically
