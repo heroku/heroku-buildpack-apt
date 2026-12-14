@@ -132,8 +132,9 @@ while IFS= read -r PACKAGE; do
 
     topic "Fetching $PACKAGE"
     # The package size and host are user-controlled, so abort stalled transfers based on speed rather than
-    # a short total time limit, with a generous `--max-time` as a backstop.
-    curl --no-progress-meter --fail --retry 5 --retry-connrefused --connect-timeout 5 --speed-limit 102400 --speed-time 30 --max-time 600 -L "${TIME_CONDITION[@]}" -o "$PACKAGE_FILE" "$PACKAGE" 2>&1 | indent
+    # a short total time limit, with a generous `--max-time` as a backstop. `--retry-max-time` stops starting new
+    # attempts after 5 minutes, so together they limit a single package to about 10 minutes.
+    curl --no-progress-meter --fail --retry 5 --retry-connrefused --connect-timeout 5 --speed-limit 10240 --speed-time 30 --max-time 300 --retry-max-time 300 -L "${TIME_CONDITION[@]}" -o "$PACKAGE_FILE" "$PACKAGE" 2>&1 | indent
   else
     topic "Fetching .debs for $PACKAGE"
     # while this is not documented behavior, the Aptfile format technically
