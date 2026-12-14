@@ -58,6 +58,16 @@ testCompileRetriesFailedDownload() {
   assertCapturedSuccess
 }
 
+testCompileFailsAfterExhaustingRetries() {
+  shim_dir=$(mkshims "install" 5)
+  PATH="${shim_dir}:${PATH}" compile "package-names"
+  assertCaptured "Command failed (attempt 4/5), retrying in 20 seconds..."
+  assertNotCaptured "Command failed (attempt 5/5)"
+  assertNotCaptured "Installing xmlsec1"
+  assertEquals "5" "$(cat "${shim_dir}/failures")"
+  assertCapturedError 100 ""
+}
+
 testCompileMissingPackageFailsWithoutRetry() {
   compile "missing-package"
   assertNotCaptured "Command failed"
@@ -258,18 +268,23 @@ report() {
 }
 
 # Creates a directory to put first on PATH, containing:
-# - an `apt-get` that fails the first (non-simulated) call that has the given argument, then runs the real `apt-get`
+# - an `apt-get` that fails the first N (default 1) non-simulated calls that have the given argument, then runs
+#   the real `apt-get`. The number of simulated failures is recorded in `<shim_dir>/failures`.
 # - a `sleep` that returns immediately, so retries don't slow down the tests
 mkshims() {
   local fail_on="$1"
+  local max_failures="${2:-1}"
   local shim_dir
   shim_dir=$(mktmpdir)
   cat > "${shim_dir}/apt-get" <<EOF
 #!/usr/bin/env bash
-if [[ " \$* " == *" ${fail_on} "* && " \$* " != *" -s "* && ! -f "${shim_dir}/failed" ]]; then
-  touch "${shim_dir}/failed"
-  echo "E: Simulated failure for apt-get ${fail_on}"
-  exit 100
+if [[ " \$* " == *" ${fail_on} "* && " \$* " != *" -s "* ]]; then
+  failures=\$(cat "${shim_dir}/failures" 2>/dev/null || echo 0)
+  if (( failures < ${max_failures} )); then
+    echo \$((failures + 1)) > "${shim_dir}/failures"
+    echo "E: Simulated failure for apt-get ${fail_on}"
+    exit 100
+  fi
 fi
 exec /usr/bin/apt-get "\$@"
 EOF
