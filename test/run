@@ -38,6 +38,49 @@ testCompilePackageNames() {
   assertExportNotContains "declare -x GIT_EXEC_PATH=\"$build_dir/.apt/usr/lib/git-core\"" "$bp_dir"
 }
 
+testCompileRetriesFailedUpdate() {
+  shim_dir=$(mkshims "update")
+  PATH="${shim_dir}:${PATH}" compile "package-names"
+  assertCaptured "Simulated failure for apt-get update"
+  assertCaptured "Command failed (attempt 1/5), retrying in 5 seconds..."
+  assertNotCaptured "Command failed (attempt 2/5)"
+  assertCaptured "Installing xmlsec1"
+  assertCapturedSuccess
+}
+
+testCompileRetriesFailedDownload() {
+  shim_dir=$(mkshims "install")
+  PATH="${shim_dir}:${PATH}" compile "package-names"
+  assertCaptured "Simulated failure for apt-get install"
+  assertCaptured "Command failed (attempt 1/5), retrying in 5 seconds..."
+  assertNotCaptured "Command failed (attempt 2/5)"
+  assertCaptured "Installing xmlsec1"
+  assertCapturedSuccess
+}
+
+testCompileFailsAfterExhaustingRetries() {
+  shim_dir=$(mkshims "install" 5)
+  PATH="${shim_dir}:${PATH}" compile "package-names"
+  assertCaptured "Command failed (attempt 4/5), retrying in 20 seconds..."
+  assertNotCaptured "Command failed (attempt 5/5)"
+  assertNotCaptured "Installing xmlsec1"
+  assertEquals "5" "$(cat "${shim_dir}/failures")"
+  assertCapturedError 100 ""
+}
+
+testCompileMissingPackageFailsWithoutRetry() {
+  compile "missing-package"
+  assertNotCaptured "Command failed"
+  assertCapturedError 100 "Unable to locate package this-package-does-not-exist-heroku"
+}
+
+testCompileConflictingPackagesShowsUnmetDependencies() {
+  compile "conflicting-packages"
+  assertNotCaptured "Command failed"
+  assertCapturedError 100 "The following packages have unmet dependencies"
+  assertFileNotContains "This is only a simulation" "${STD_ERR}"
+}
+
 testCacheInvalidation() {
   bp_dir=$(mktmpdir)
   build_dir=$(mktmpdir)
@@ -222,6 +265,32 @@ report() {
   cp -a "$(pwd)"/* "${bp_dir}"
   cp -a "${bp_dir}"/test/fixtures/"$fixture"/. "${build_dir}"
   capture "${bp_dir}"/bin/report "${build_dir}" "${cache_dir}" "${env_dir}"
+}
+
+# Creates a directory to put first on PATH, containing:
+# - an `apt-get` that fails the first N (default 1) non-simulated calls that have the given argument, then runs
+#   the real `apt-get`. The number of simulated failures is recorded in `<shim_dir>/failures`.
+# - a `sleep` that returns immediately, so retries don't slow down the tests
+mkshims() {
+  local fail_on="$1"
+  local max_failures="${2:-1}"
+  local shim_dir
+  shim_dir=$(mktmpdir)
+  cat > "${shim_dir}/apt-get" <<EOF
+#!/usr/bin/env bash
+if [[ " \$* " == *" ${fail_on} "* && " \$* " != *" -s "* ]]; then
+  failures=\$(cat "${shim_dir}/failures" 2>/dev/null || echo 0)
+  if (( failures < ${max_failures} )); then
+    echo \$((failures + 1)) > "${shim_dir}/failures"
+    echo "E: Simulated failure for apt-get ${fail_on}"
+    exit 100
+  fi
+fi
+exec /usr/bin/apt-get "\$@"
+EOF
+  printf '#!/usr/bin/env bash\n' > "${shim_dir}/sleep"
+  chmod +x "${shim_dir}/apt-get" "${shim_dir}/sleep"
+  echo "${shim_dir}"
 }
 
 mktmpdir() {
