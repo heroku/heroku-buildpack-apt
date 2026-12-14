@@ -135,8 +135,13 @@ while IFS= read -r PACKAGE; do
     IFS=$' \t' read -ra PACKAGE_NAMES <<< "$PACKAGE"
     # APT exits with the same status for every failure, so first resolve the packages without downloading
     # anything. Errors that a retry can't fix (unknown packages, unmet dependencies, etc.) fail here once,
-    # leaving only download failures to be retried below.
-    apt-get "${APT_OPTIONS[@]}" -s -y "${APT_FORCE_YES[@]}" -d install --reinstall "${PACKAGE_NAMES[@]}" >/dev/null
+    # leaving only download failures to be retried below. The output is only shown on failure since APT
+    # explains unmet dependencies on stdout.
+    RESOLVE_OUTPUT=$(apt-get "${APT_OPTIONS[@]}" -o APT::Get::Show-User-Simulation-Note=false -s -y "${APT_FORCE_YES[@]}" -d install --reinstall "${PACKAGE_NAMES[@]}" 2>&1) || {
+      RESOLVE_STATUS=$?
+      echo "$RESOLVE_OUTPUT" | indent >&2
+      exit "$RESOLVE_STATUS"
+    }
     retry apt-get "${APT_OPTIONS[@]}" -y "${APT_FORCE_YES[@]}" -d install --reinstall "${PACKAGE_NAMES[@]}" | indent
   fi
 done < <(grep --invert-match -e "^\s*#" -e "^\s*$" -e "^:repo:" "${BUILD_DIR}/Aptfile")

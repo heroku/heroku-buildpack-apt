@@ -64,6 +64,13 @@ testCompileMissingPackageFailsWithoutRetry() {
   assertCapturedError 100 "Unable to locate package this-package-does-not-exist-heroku"
 }
 
+testCompileConflictingPackagesShowsUnmetDependencies() {
+  compile "conflicting-packages"
+  assertNotCaptured "Command failed"
+  assertCapturedError 100 "The following packages have unmet dependencies"
+  assertFileNotContains "This is only a simulation" "${STD_ERR}"
+}
+
 testCacheInvalidation() {
   bp_dir=$(mktmpdir)
   build_dir=$(mktmpdir)
